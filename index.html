@@ -7,11 +7,16 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <title>&#19990;&#30028;&#20104;&#28204;&#12471;&#12473;&#12486;&#12512;</title>
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./styles.css?v=232" />
+    <link rel="stylesheet" href="./styles.css?v=250" />
   </head>
   <body>
+    <aside id="voice-live-caption" class="voice-live-caption" aria-label="音声読み上げテロップ" hidden>
+      <div class="voice-live-caption-head"><strong id="voice-live-caption-state">読み上げ中</strong><div><a id="voice-live-caption-source" target="_blank" rel="noopener noreferrer" hidden></a><button id="voice-live-caption-close" type="button" aria-label="テロップを閉じる" title="テロップを閉じる">&times;</button></div></div>
+      <p id="voice-live-caption-text"></p>
+      <small id="voice-live-caption-meta"></small>
+    </aside>
     <main class="shell">
-      <section id="pair-decision-deck" class="pair-decision-deck syncing" aria-label="EUR/USD・USD/JPY 現在予測" aria-live="polite">
+      <section id="pair-decision-deck" class="pair-decision-deck syncing" aria-label="通貨ペア別予測" aria-live="polite">
         <div class="pair-decision-heading">
           <span>AI CURRENT BIAS</span>
           <strong>現在の予測方向</strong>
@@ -23,6 +28,37 @@
           <a class="pair-decision-card waiting" href="#eurusd-pivot-panel"><span>EUR/USD</span><strong>判定中</strong><small>予測を同期しています</small></a>
           <a class="pair-decision-card waiting" href="#usdjpy-pivot-panel"><span>USD/JPY</span><strong>判定中</strong><small>予測を同期しています</small></a>
         </div>
+        <p id="pair-direction-comparison" class="pair-direction-comparison" aria-live="polite">2通貨の予測方向を確認中</p>
+        <div class="additional-pairs" aria-label="追加通貨ペア">
+          <h2>追加通貨ペア</h2>
+          <div id="additional-pair-status" class="additional-pair-status" aria-live="polite">
+            <div><strong>EUR/JPY</strong><span>影モデルを確認中</span></div>
+            <div><strong>GBP/JPY</strong><span>本画面は未接続</span></div>
+            <div><strong>GBP/USD</strong><span>予測・検証は未接続</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="system-update" aria-label="システム更新">
+        <h2>システム更新</h2>
+        <div class="system-update-actions">
+          <button id="system-update-screen" type="button">画面を更新</button>
+          <a href="https://pipihamesu-cell.github.io/world-prediction-system-preview/downloads/World-Prediction-System-Android-latest.apk">Androidアプリ更新を確認</a>
+          <span>Windowsアプリ更新：配布先を確認中</span>
+        </div>
+        <small>画面更新は接続先の表示を再読込します。アプリやサーバー自体は更新されません。</small>
+      </section>
+      <section id="live-reference-rates" class="live-reference-rates" aria-label="外部の為替参考レート">
+        <div class="live-reference-header"><strong>為替レート</strong><span>システム受信値</span></div>
+        <div id="local-reference-quotes" class="local-reference-quotes" aria-live="off"><div>EUR/USD <strong>----</strong> 取得待ち</div><div>USD/JPY <strong>----</strong> 取得待ち</div></div>
+        <div id="fx-timeliness-status" class="fx-timeliness-status" aria-live="off">価格鮮度の測定待ち</div>
+        <div id="biquote-stream-reference" aria-live="off">biquote５通貨参考値: 接続状態を確認中</div>
+        <div id="twelve-stream-reference" aria-live="polite">Twelve Data配信参考値: 接続状態を確認中</div>
+        <div class="live-reference-header"><span>TradingView参考値</span></div>
+        <div class="live-reference-header"><strong>ユーロ円・ポンド円・ポンドドル</strong><span>TradingView参考値</span></div>
+        <iframe class="additional-rates-frame" title="ユーロ円・ポンド円・ポンドドル参考レート" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" loading="lazy" src="https://s.tradingview.com/embed-widget/market-quotes/?locale=ja#%7B%22width%22%3A%22100%25%22%2C%22height%22%3A%22100%25%22%2C%22colorTheme%22%3A%22dark%22%2C%22locale%22%3A%22ja%22%2C%22showSymbolLogo%22%3Afalse%2C%22symbolsGroups%22%3A%5B%7B%22name%22%3A%22%E7%82%BA%E6%9B%BF%22%2C%22symbols%22%3A%5B%7B%22name%22%3A%22FX_IDC%3AEURJPY%22%2C%22displayName%22%3A%22EUR%2FJPY%22%7D%2C%7B%22name%22%3A%22FX_IDC%3AGBPJPY%22%2C%22displayName%22%3A%22GBP%2FJPY%22%7D%2C%7B%22name%22%3A%22FX_IDC%3AGBPUSD%22%2C%22displayName%22%3A%22GBP%2FUSD%22%7D%5D%7D%5D%7D"></iframe>
+        <div class="live-reference-header"><span>ユーロドル・ドル円</span></div>
+        <iframe title="TradingView 為替参考レート" sandbox="allow-scripts allow-same-origin allow-popups" referrerpolicy="no-referrer" src="https://s.tradingview.com/embed-widget/market-quotes/?locale=ja#%7B%22width%22%3A%22100%25%22%2C%22height%22%3A%22100%25%22%2C%22colorTheme%22%3A%22dark%22%2C%22locale%22%3A%22ja%22%2C%22showSymbolLogo%22%3Afalse%2C%22symbolsGroups%22%3A%5B%7B%22name%22%3A%22%E7%82%BA%E6%9B%BF%22%2C%22symbols%22%3A%5B%7B%22name%22%3A%22FX_IDC%3AEURUSD%22%2C%22displayName%22%3A%22EUR%2FUSD%22%7D%2C%7B%22name%22%3A%22FX_IDC%3AUSDJPY%22%2C%22displayName%22%3A%22USD%2FJPY%22%7D%5D%7D%5D%7D"></iframe>
+        <small>TradingViewは予測・仮想取引に使用しません。システム受信値とTradingViewはFX会社の売値・買値とは異なります。</small>
       </section>
       <section class="forecast-newsflash" aria-label="EUR/USD現在予測速報">
         <div class="forecast-newsflash-label">
@@ -34,6 +70,28 @@
             <div class="forecast-newsflash-group"><span>時間足予測を同期中です</span></div>
           </div>
         </div>
+      </section>
+      <section id="headline-monitor-panel" class="headline-monitor" aria-label="ニュース速報監視">
+        <div id="breaking-monitor" class="breaking-monitor" role="status" aria-live="polite" hidden></div>
+        <div class="headline-monitor-head"><strong>ニュース速報監視</strong><span id="breaking-monitor-state">急変監視: 価格確認待ち</span><span id="headline-monitor-status">情報を取得中</span></div>
+        <div id="official-live-status" role="status">公式ライブ: 接続状態を確認中</div>
+        <div id="headline-monitor-list" class="headline-monitor-list"></div>
+      <section id="chat-analysis-panel" class="chat-analysis-journal" aria-label="チャット分析の記録">
+        <details>
+          <summary>EUR/USD チャット分析の記録</summary>
+          <p class="chat-analysis-note">この端末のブラウザに保存 / PC・スマートフォン間は未同期 / バックアップ対象外 / 予測・仮想取引には反映しません</p>
+          <form class="chat-analysis-form">
+            <label>分析日時<input name="analysisAt" type="datetime-local" required></label>
+            <label>対象期間<select name="horizon" required><option value="">選択</option><option value="10m">10分</option><option value="1h">1時間</option><option value="4h">4時間</option><option value="1d">1日</option><option value="1w">1週間</option><option value="other">その他・不明</option></select></label>
+            <label>チャットの見通し<select name="direction" required><option value="">選択</option><option value="up">上方向</option><option value="down">下方向</option><option value="neutral">中立・方向不明</option></select></label>
+            <label class="chat-analysis-text">分析本文<textarea name="analysisText" maxlength="12000" rows="4" required></textarea></label>
+            <button type="submit">この端末に保存</button>
+          </form>
+          <div class="chat-analysis-notice" data-journal-notice role="status" aria-live="polite"></div>
+          <label class="chat-analysis-history-label" data-journal-history-label hidden>保存履歴<select data-journal-history aria-label="保存した分析を選択"></select></label>
+          <div class="chat-analysis-result" data-journal-result></div>
+        </details>
+      </section>
       </section>
       <section id="mobile-learning-status" class="mobile-learning-status syncing" aria-label="予測データ更新状況">
         <div><span>確認データ</span><strong id="mobile-data-freshness">同期中</strong></div>
@@ -93,7 +151,7 @@
           <small id="map-event-detail-meta">監視中</small>
         </aside>
         <aside id="map-live-fx" class="map-live-fx" aria-label="リアルタイム為替レート">
-          <div class="map-live-fx-head"><span></span><strong>LIVE FX</strong><time id="map-live-fx-time">同期中</time></div>
+          <div class="map-live-fx-head"><span></span><strong>為替参考値</strong><time id="map-live-fx-time">同期中</time></div>
           <div id="map-live-fx-quotes" class="map-live-fx-quotes">
             <div><span>EUR/USD</span><strong>-----</strong><small>取得中</small></div>
             <div><span>USD/JPY</span><strong>-----</strong><small>取得中</small></div>
@@ -105,6 +163,7 @@
             <a href="#finance-monitor-panel">世界市場</a>
             <a href="#eurusd-command-panel">EUR/USD</a>
             <a href="#important-info-panel">重要情報</a>
+            <a href="#cot-panel">CFTC</a>
             <a href="#ai-improvement-panel">AI学習</a>
           </nav>
           <div class="terminal-live"><span></span> LIVE</div>
@@ -189,6 +248,7 @@
         <nav class="mobile-quick-jump" aria-label="主要機能へ移動">
           <span>QUICK</span>
           <button type="button" data-mobile-target="eurusd-pivot-panel">ピボット</button>
+          <button type="button" data-mobile-target="cot-panel">CFTC</button>
           <button type="button" data-mobile-target="eurusd-timeframes">時間足予測</button>
           <button type="button" data-mobile-target="validation-control-panel">予測検証</button>
           <button type="button" data-mobile-target="paper-trading-panel">採用条件</button>
@@ -231,26 +291,37 @@
           </div>
         </div>
 
-        <section class="voice-briefing-wrap" aria-label="AI音声ブリーフィング">
+        <section id="voice-briefing-panel" class="voice-briefing-wrap" aria-label="音声ブリーフィング">
           <div class="voice-briefing-head">
-            <span>AI音声ブリーフィング</span>
+            <span>音声ブリーフィング</span>
             <strong id="voice-briefing-status">待機中</strong>
           </div>
           <div class="voice-briefing">
             <div>
-              <strong id="voice-briefing-line">AI音声をONにすると、現在の相場状況を日本語で継続報告します。</strong>
+              <strong id="voice-briefing-line">音声をONにすると、現在の相場状況を日本語で継続報告します。</strong>
               <span id="voice-briefing-detail">EUR/USD司令塔、スイング方向、予測確率、重要ニュース、アラートを短く読み上げます。</span>
+              <small id="voicevox-credit" hidden></small>
             </div>
             <div class="voice-actions">
+              <select id="voice-choice" aria-label="読み上げ音声">
+                <option value="">日本語音声を自動選択</option>
+              </select>
               <select id="voice-mode" aria-label="AI音声の報告頻度">
                 <option value="important">重要変化のみ</option>
                 <option value="1">1分ごと</option>
                 <option value="5">5分ごと</option>
               </select>
               <button id="voice-test" type="button">今すぐ読む</button>
-              <button id="voice-toggle" type="button">AI音声 OFF</button>
+              <button id="voice-toggle" type="button">音声 OFF</button>
             </div>
           </div>
+        </section>
+
+        <section class="voice-briefing-wrap" aria-label="ライブ音声翻訳">
+          <div class="voice-briefing-head"><span>ライブ音声翻訳（試験版）</span><strong id="live-interpret-status" role="status">停止中</strong></div>
+          <p>英語をマイクで聞き取り、日本語に翻訳して読み上げます。認識・翻訳内容は外部サービスに送られます。短い翻訳ごとに音声を再生するため、途中の発言を聞き逃す場合があります。</p>
+          <div class="voice-actions"><button id="live-interpret-start" type="button">翻訳を開始</button><button id="live-interpret-stop" type="button" disabled>停止</button></div>
+          <p id="live-interpret-original"></p><p id="live-interpret-translation" aria-live="polite"></p><p id="live-interpret-analysis" aria-live="polite"></p>
         </section>
 
         <section class="health-wrap" aria-label="データ取得ヘルス">
@@ -301,7 +372,7 @@
         </section>
 
         <div class="ticker-wrap">
-          <span>リアルタイムニュース</span>
+          <span>ニュース見出し</span>
           <div id="news-ticker" class="news-ticker"></div>
         </div>
 
@@ -436,6 +507,11 @@
           <div id="eurusd-command" class="eurusd-command"></div>
         </section>
 
+        <section id="teaching-pattern-panel" class="teaching-pattern-panel" aria-label="教材パターンと予測">
+          <h2>教材パターンと予測</h2>
+          <div id="teaching-pattern-results" class="teaching-pattern-results" aria-live="polite">確定足と予測を確認中</div>
+        </section>
+
         <section id="eurusd-pivot-panel" class="eurusd-pivot-wrap" aria-label="EUR/USDピボットチャート">
           <div class="eurusd-pivot-head">
             <div><span>EUR/USD ピボットチャート</span><small>TradingView Lightweight Charts</small></div>
@@ -554,9 +630,9 @@
           <div id="validation-control" class="validation-control"></div>
         </section>
 
-        <section id="paper-trading-panel" class="paper-trading-wrap official waiting" aria-label="1000万円公式デモ取引">
+        <section id="paper-trading-panel" class="paper-trading-wrap official waiting" aria-label="共通仮想口座">
           <div class="paper-trading-head">
-            <div><span>採用済み条件口座｜EUR/USD・USD/JPY 共通1,000万円</span><small>品質ゲート通過時だけ仮想発注する現在方式の成績</small></div>
+            <div><span>共通仮想口座</span><small>通貨別の発注条件と保有状況を表示</small></div>
             <strong id="paper-trading-status">品質ゲートを監視中</strong>
           </div>
           <div id="paper-trading" class="paper-trading"></div>
@@ -688,6 +764,12 @@
             <span>AI学習・過去検証センター</span>
             <strong>照合・反省・成績を一画面に統合</strong>
           </div>
+          <details id="morning-hold-study">
+            <summary>追加３通貨の時間帯別比較</summary>
+            <p>研究用：６〜12時の見送り案。仮想取引には適用していません。</p>
+            <button type="button" id="morning-hold-refresh">比較を更新</button>
+            <div id="morning-hold-results" aria-live="polite">詳細を開くと比較を取得します。</div>
+          </details>
         <div class="learning-wrap">
           <div class="learning-head">
             <span>&#20104;&#28204;&#23398;&#32722;&#12398;&#29366;&#24907;</span>
@@ -718,8 +800,18 @@
     <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
     <script src="https://unpkg.com/globe.gl@2.32.0/dist/globe.gl.min.js"></script>
     <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
-    <script src="./mobile-native.js?v=197"></script>
+    <script src="./mobile-native.js?v=206"></script>
     <script src="./refresh-utils.js"></script>
-    <script src="./app.js?v=265"></script>
+    <script src="./headline-monitor.js?v=11"></script>
+    <script src="./official-live.js?v=1"></script>
+    <script src="./reference-quotes.js?v=2"></script>
+    <script src="./headline-translator.js?v=4"></script>
+    <script src="./system-update.js?v=1"></script>
+    <script src="./speech-market-analysis.js?v=1"></script>
+    <script src="./live-interpret.js?v=8"></script>
+    <script src="./chat-analysis-journal.js?v=1"></script>
+    <script src="./breaking-monitor.js?v=2"></script>
+    <script src="./voicevox-playback.js?v=2"></script>
+    <script src="./app.js?v=387"></script>
   </body>
 </html>

@@ -8,6 +8,7 @@
   const keys = {
     snapshot: "wps.mobile.snapshot.v1",
     position: "wps.mobile.position.v1",
+    positions: "wps.mobile.positions.v2",
     trade: "wps.mobile.trade.v1",
     initialized: "wps.mobile.trade.initialized.v1",
     pushToken: "wps.mobile.push.token.v1",
@@ -15,6 +16,7 @@
     pushAccessPin: "wps.mobile.push.access-pin.v1",
     pushStatus: "wps.mobile.push.status.v1"
   };
+  let tradeSyncInFlight = null;
 
   async function getValue(key) {
     if (!preferences) return localStorage.getItem(key);
@@ -61,7 +63,7 @@
       ? `${pair} ${side} ${lots || "--"}ロット / 開始 ${Number.isFinite(price) ? price : "--"}`
       : `${pair} ${side}終了 / ${Number.isFinite(price) ? price : "--"} / 損益 ${pnl >= 0 ? "+" : ""}${Math.round(pnl).toLocaleString("ja-JP")}円`;
     await localNotifications.schedule({ notifications: [{
-      id: notificationId(`${kind}:${trade.id || trade.openedAt || trade.closedAt}`),
+      id: notificationId(`${kind}:${trade.assetId || trade.pairLabel || "FX"}:${trade.id || trade.openedAt || trade.closedAt}`),
       title: kind === "start" ? "仮想取引を開始しました" : "仮想取引を終了しました",
       body,
       schedule: { at: new Date(Date.now() + 500) },
@@ -85,7 +87,7 @@
     await localNotifications.schedule({ notifications: [{
       id: notificationId(`test:${Date.now()}`),
       title: "世界予測システム 通知テスト",
-      body: "登録できました。仮想取引の開始・終了時に通知します。",
+      body: "端末通知のテストです。取引通知の即時配信にはサーバー側の登録確認も必要です。",
       schedule: { at: new Date(Date.now() + 500) },
       extra: { url: "#paper-trading-panel", kind: "registration-test" }
     }] });
@@ -93,8 +95,11 @@
   }
 
   function normalizedApiUrl(value) {
-    const raw = String(value || "").trim().replace(/\/+$/, "");
-    return /^https:\/\//i.test(raw) ? raw : "";
+    try {
+      const url = new URL(String(value || "").trim());
+      if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || !["", "/"].includes(url.pathname)) return "";
+      return url.origin;
+    } catch { return ""; }
   }
 
   async function pushConnection() {
@@ -104,7 +109,7 @@
       : "";
     const urlPin = new URLSearchParams(location.search || "").get("pin") || "";
     return {
-      apiUrl: configuredUrl || currentOrigin || "https://world-prediction-system.onrender.com",
+      apiUrl: configuredUrl || currentOrigin,
       pin: await getValue(keys.pushAccessPin) || urlPin
     };
   }
@@ -115,6 +120,41 @@
     if (normalized) await setValue(keys.pushApiUrl, normalized);
     if (pin !== undefined) await setValue(keys.pushAccessPin, String(pin || ""));
     return ensureRemotePushRegistration();
+  }
+
+  async function fetchVoicevox(path, options = {}) {
+    const methods = { "/api/voicevox/speakers": "GET", "/api/voicevox/synthesis": "POST" };
+    const method = String(options.method || "GET").toUpperCase();
+    if (!native || methods[path] !== method) throw new Error("音声APIの指定が不正です");
+    const connection = await pushConnection();
+    if (!connection.apiUrl || !connection.pin) throw new Error("接続先とPINを設定してください");
+    const headers = { ...(options.headers || {}), "x-access-pin": connection.pin };
+    return fetch(`${connection.apiUrl}${path}`, { ...options, method, headers, redirect: "error" });
+  }
+
+  async function fetchLiveData(kind) {
+    const paths = { snapshot: "/api/snapshot?view=compact", quotes: "/api/live-fx?view=quotes", pivot: "/api/pivot-charts/m1", headlines: "/api/headline-news", biquote: "/api/biquote-stream", "pair-eurjpy": "/api/additional-pair?pair=eurjpy", "pair-gbpjpy": "/api/additional-pair?pair=gbpjpy", "pair-gbpusd": "/api/additional-pair?pair=gbpusd", "morning-eurjpy": "/api/morning-hold-study?pair=eurjpy", "morning-gbpjpy": "/api/morning-hold-study?pair=gbpjpy", "morning-gbpusd": "/api/morning-hold-study?pair=gbpusd" };
+    if (!native || !Object.hasOwn(paths, kind)) throw new Error("取得先の指定が不正です");
+    const connection = await pushConnection();
+    if (!connection.apiUrl || !connection.pin) throw new Error("接続先とPINを設定してください");
+    const response = await fetch(`${connection.apiUrl}${paths[kind]}`, {
+      headers: { "x-access-pin": connection.pin }, cache: "no-store", redirect: "error",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(15_000) } : {})
+    });
+    if (!response.ok) throw new Error(`最新データを取得できません (${response.status})`);
+    return response.json();
+  }
+
+  async function fetchTimeMachine(episodeId) {
+    if (!native || typeof episodeId !== "string" || !episodeId || episodeId.length > 256) throw new Error("履歴の指定が不正です");
+    const connection = await pushConnection();
+    if (!connection.apiUrl || !connection.pin) throw new Error("接続先とPINを設定してください");
+    const response = await fetch(`${connection.apiUrl}/api/time-machine?episode=${encodeURIComponent(episodeId)}`, {
+      headers: { "x-access-pin": connection.pin }, cache: "no-store", redirect: "error",
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(30_000) } : {})
+    });
+    if (!response.ok) throw new Error(`履歴を取得できません (${response.status})`);
+    return response.json();
   }
 
   async function registerTokenWithServer(token) {
@@ -155,14 +195,17 @@
       await setValue(keys.pushStatus, JSON.stringify(status));
       return status;
     }
+    const connection = await pushConnection();
+    const localMonitoringConfigured = Boolean(connection.apiUrl && connection.pin);
     const status = {
       state: "local-monitor-ready",
-      remoteState: pushNotifications ? "registering" : "unavailable",
+      remoteState: !localMonitoringConfigured ? "waiting-connection" : pushNotifications ? "registering" : "unavailable",
+      localMonitoringConfigured,
       monitoringMinutes: 15,
       at: new Date().toISOString()
     };
     await setValue(keys.pushStatus, JSON.stringify(status));
-    if (pushNotifications) {
+    if (pushNotifications && localMonitoringConfigured) {
       ensureRemotePushRegistration().catch(async (error) => {
         await setValue(keys.pushStatus, JSON.stringify({
           ...status,
@@ -185,17 +228,53 @@
     if (!native || !snapshot?.paperTrading) return;
     const account = snapshot.paperTrading;
     const position = account.position || null;
-    const latestTrade = (account.recentTrades || [])[0] || null;
-    const previousPositionId = await getValue(keys.position);
+    const positions = { ...(account.positionsByAsset || {}) };
+    if (position) positions[position.assetId || position.pairLabel || "legacy"] = position;
+    const positionKey = (item) => item?.id || (item?.assetId && item?.openedAt ? `${item.assetId}:${item.openedAt}` : "");
+    const trades = (account.recentTrades || []).filter((trade) => trade?.id);
+    const latestTrade = trades[0] || null;
+    const previousPositionsRaw = await getValue(keys.positions);
+    let previousPositions = [];
+    try { previousPositions = JSON.parse(previousPositionsRaw || "[]"); } catch { previousPositions = []; }
+    if (!Array.isArray(previousPositions)) previousPositions = [];
     const previousTradeId = await getValue(keys.trade);
     const initialized = await getValue(keys.initialized);
     if (initialized === "1") {
-      if (position?.id && position.id !== previousPositionId) await showTradeNotification("start", position);
-      if (!position && latestTrade?.id && latestTrade.id !== previousTradeId) await showTradeNotification("end", latestTrade);
+      if (previousPositionsRaw !== null) {
+        for (const item of Object.values(positions)) {
+          const id = positionKey(item);
+          if (id && !previousPositions.includes(id)) await showTradeNotification("start", item);
+        }
+      }
+      const previousIndex = previousTradeId ? trades.findIndex((trade) => trade.id === previousTradeId) : trades.length;
+      if (previousIndex >= 0) {
+        for (const trade of trades.slice(0, previousIndex).reverse()) await showTradeNotification("end", trade);
+      }
     }
-    await setValue(keys.position, position?.id || "");
+    await setValue(keys.position, positionKey(position));
+    await setValue(keys.positions, JSON.stringify(Object.values(positions).map(positionKey).filter(Boolean)));
     await setValue(keys.trade, latestTrade?.id || "");
     await setValue(keys.initialized, "1");
+  }
+
+  function syncLiveTradeNotifications() {
+    if (!native) return Promise.resolve(false);
+    if (tradeSyncInFlight) return tradeSyncInFlight;
+    tradeSyncInFlight = (async () => {
+      const connection = await pushConnection();
+      if (!connection.apiUrl || !connection.pin) return false;
+      const response = await fetch(`${connection.apiUrl}/api/snapshot?view=compact`, {
+        headers: { "x-access-pin": connection.pin }, cache: "no-store", redirect: "error",
+        ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(10_000) } : {})
+      });
+      if (!response.ok) throw new Error("仮想口座の最新状態を取得できません");
+      const snapshot = await response.json();
+      const generatedAt = Date.parse(snapshot?.generatedAt || "");
+      if (!Number.isFinite(generatedAt) || generatedAt > Date.now() || Date.now() - generatedAt > 5 * 60_000) return false;
+      await syncTradeNotifications(snapshot);
+      return true;
+    })().finally(() => { tradeSyncInFlight = null; });
+    return tradeSyncInFlight;
   }
 
   localNotifications?.addListener?.("localNotificationActionPerformed", (action) => {
@@ -231,11 +310,15 @@
     loadSnapshot,
     saveSnapshot,
     syncTradeNotifications,
+    syncLiveTradeNotifications,
     ensureNotificationPermission,
     ensureRemotePushRegistration,
     enableTradeNotifications,
     showNotificationTest,
     setPushConnection,
+    fetchVoicevox,
+    fetchLiveData,
+    fetchTimeMachine,
     getPushStatus
   });
 }());

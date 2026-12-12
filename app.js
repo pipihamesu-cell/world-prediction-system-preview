@@ -3544,7 +3544,9 @@ function additionalPairCardPrice(row, id, now = Date.now()) {
   if (quote?.consensusVerified !== true || quote?.assetId !== id || quote?.synthetic === true
     || !Number.isFinite(age) || age < 0 || age > 75_000
     || typeof quote?.value !== "number" || !Number.isFinite(quote.value) || quote.value <= 0) {
-    return { value: "価格確認待ち", detail: "新鮮な照合済み価格を待機" };
+    const detail = !quote && typeof row?.executionQuoteStatus === "string" && row.executionQuoteStatus
+      ? row.executionQuoteStatus : "新鮮な照合済み価格を待機";
+    return { value: "価格確認待ち", detail };
   }
   return { value: quote.value.toFixed(id === "gbpusd" ? 5 : 3), detail: `取引判定用と同じ照合元 / ${Math.floor(age / 1000)}秒前` };
 }

@@ -1,4 +1,5 @@
 (function () {
+  if (location.hostname.endsWith("github.io") && !globalThis.WpsNative?.isNative) return;
   const node = document.getElementById("official-live-status");
   if (!node) return;
   async function refresh() {

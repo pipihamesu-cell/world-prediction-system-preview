@@ -1271,6 +1271,7 @@ function updateVoiceChoices() {
 }
 
 async function refreshVoicevoxStyles() {
+  if (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE) return;
   try {
     const response = await voicevoxFetch("/api/voicevox/speakers", { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error("VOICEVOX unavailable");
@@ -4675,7 +4676,7 @@ function mergeLiveFxIntoSnapshot(rows = [], generatedAt = new Date().toISOString
 }
 
 async function refreshMapLiveFx() {
-  if (!mapLiveFxEl || document.hidden) return;
+  if (!mapLiveFxEl || document.hidden || (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE)) return;
   try {
     const { response, payload } = await fetchJson("/api/live-fx", {
       cache: "no-cache",
@@ -4823,7 +4824,7 @@ async function refreshBiquoteReference() {
 
 async function refreshTwelveStreamReference() {
   const element = document.getElementById("twelve-stream-reference");
-  if (!element || document.hidden || twelveStreamRequestInFlight) return;
+  if (!element || document.hidden || twelveStreamRequestInFlight || (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE)) return;
   twelveStreamRequestInFlight = true;
   try {
     const response = await fetch("/api/twelve-data-stream", { cache: "no-store", signal: AbortSignal.timeout(5_000) });

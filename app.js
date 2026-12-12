@@ -6393,6 +6393,24 @@ async function loadSnapshot(forceFull = false) {
     }
     latestSnapshot.markets = mergeLiveMarkets(latestSnapshot.markets || [], [...latestLiveFxById.values()]);
     const snapshot = latestSnapshot;
+    if (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE && snapshot.publicPreview?.empty === true) {
+      let notice = document.getElementById("public-preview-empty-message");
+      if (!notice) {
+        notice = document.createElement("main");
+        notice.id = "public-preview-empty-message";
+        const title = document.createElement("h1");
+        title.textContent = "世界予測システム 公開確認版";
+        const message = document.createElement("p");
+        message.textContent = "個人口座の情報を保護するため、公開確認版では価格・予測・仮想取引のデータを表示していません。";
+        const download = document.createElement("a");
+        download.href = "downloads/World-Prediction-System-Android-latest.apk";
+        download.textContent = "Androidアプリの更新を確認";
+        notice.append(title, message, download);
+        document.body.prepend(notice);
+      }
+      document.body.classList.add("public-preview-empty");
+      return;
+    }
     if (NATIVE_APP_MODE) nativePushStatus = await globalThis.WpsNative.getPushStatus().catch(() => nativePushStatus);
     if (NATIVE_APP_MODE) globalThis.WpsNative.syncLiveTradeNotifications().catch(() => undefined);
     renderPairDecisionDeck(snapshot);

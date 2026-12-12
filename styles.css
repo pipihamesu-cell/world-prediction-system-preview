@@ -103,6 +103,10 @@ button {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   backdrop-filter: blur(8px);
 }
+body.public-preview-empty > :not(#public-preview-empty-message) { display: none !important; }
+#public-preview-empty-message { max-width: 680px; margin: 48px auto; padding: 24px; color: #e8f3f3; line-height: 1.7; }
+#public-preview-empty-message h1 { font-size: 22px; }
+#public-preview-empty-message a { color: #5ad9ce; }
 .live-reference-rates { padding: 10px 14px; background: #101a20; border-bottom: 1px solid #35515a; }
 .live-reference-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; color: #e1ecee; }
 .live-reference-header strong { font-size: 15px; }

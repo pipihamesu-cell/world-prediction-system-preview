@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "world-prediction-system-v";
-const CACHE_NAME = "world-prediction-system-v387";
+const CACHE_NAME = "world-prediction-system-v388";
 const scopedUrl = (path = "") => new URL(path, self.registration.scope).pathname;
 const APP_SHELL = [
   "",

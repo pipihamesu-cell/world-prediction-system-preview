@@ -5227,6 +5227,9 @@ body.design-command .finance-hotspots { background: #091117; }
 .trading-analytics-head small, .analytics-subhead small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; font-weight: 400; }
 .trading-analytics-head > strong, .analytics-subhead > strong { color: var(--cyan); font-size: 11px; text-align: right; }
 .trading-analytics-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1px; background: var(--line); }
+#paper-cost-analysis { padding: 10px 13px; border-top: 1px solid var(--line); color: var(--text); font-size: 12px; }
+#paper-cost-analysis summary { cursor: pointer; font-weight: 700; }
+#paper-cost-analysis-content { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.7; padding-top: 6px; color: var(--muted); }
 .forecast-heatmap, .profit-calendar { min-width: 0; padding: 12px; background: #071219; }
 .heatmap-scroll { margin-top: 10px; overflow-x: auto; }
 .heatmap-matrix { display: grid; grid-template-columns: 72px repeat(var(--heat-cols), minmax(62px, 1fr)); min-width: 560px; gap: 4px; }

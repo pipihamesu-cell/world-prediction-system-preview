@@ -177,6 +177,8 @@ const paperTradingPanelEl = document.getElementById("paper-trading-panel");
 const paperTradingStatusEl = document.getElementById("paper-trading-status");
 const paperTradingEl = document.getElementById("paper-trading");
 const tradingAnalyticsStatusEl = document.getElementById("trading-analytics-status");
+const paperCostAnalysisEl = document.getElementById("paper-cost-analysis");
+const paperCostAnalysisContentEl = document.getElementById("paper-cost-analysis-content");
 const forecastHeatmapEl = document.getElementById("forecast-heatmap");
 const profitCalendarEl = document.getElementById("profit-calendar");
 const shadowPaperTradingPanelEl = document.getElementById("shadow-paper-trading-panel");
@@ -5482,6 +5484,27 @@ function renderPaperPositionBar(official, shadow = null) {
     <div><span>想定損失（コスト込）</span><strong>${yen(estimatedMaxLossJpy)}</strong><small>損失予算 ${yen(position.riskBudget)} / 急変時は超過する場合あり</small></div>
     <div><span>急変退避 / 保有時間</span><strong>${emergency.label || "監視準備"}</strong><small>${holdingMinutes}分 / ${emergency.reason || "照合価格を確認中"}</small></div>`;
 }
+
+async function refreshPaperCostAnalysis() {
+  if (!paperCostAnalysisEl?.open || !paperCostAnalysisContentEl) return;
+  try {
+    const response = await fetch("/api/paper-trading/cost-analysis", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("取得失敗");
+    const data = await response.json();
+    const groups = Array.isArray(data?.estimatedCosts?.groups) ? data.estimatedCosts.groups.filter(row => row.mode === "continuous-signal") : [];
+    const labels = { eurusd: "EUR/USD", usdjpy: "USD/JPY", eurjpy: "EUR/JPY", gbpjpy: "GBP/JPY", gbpusd: "GBP/USD" };
+    const yen = value => `${value > 0 ? "+" : ""}${Number(value).toLocaleString("ja-JP")}円`;
+    const lines = groups.map(row => `${labels[row.assetId] || "不明"} ${row.side === "long" ? "買い" : "売り"} / ${row.stressed ? "推定費用が高い状態" : "通常の推定費用"}: ${row.trades}件 ${yen(row.netPnl)}`);
+    const stamp = new Date(data.generatedAt);
+    paperCostAnalysisContentEl.textContent = [Number.isFinite(stamp.getTime()) ? `更新 ${stamp.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : "更新時刻不明",
+      ...(lines.length ? lines : ["条件を満たす継続試験の決済はありません"]),
+      `対象外 ${Number(data?.estimatedCosts?.excluded || 0)}件 / 費用は推定値。過去の分類であり、見送り後の利益を示すものではありません。`].join("\n");
+  } catch {
+    paperCostAnalysisContentEl.textContent = "取引費用の分析を取得できません。接続を確認してください。";
+  }
+}
+paperCostAnalysisEl?.addEventListener("toggle", () => { if (paperCostAnalysisEl.open) refreshPaperCostAnalysis(); });
+setInterval(() => { if (!document.hidden && paperCostAnalysisEl?.open) refreshPaperCostAnalysis(); }, 60000);
 
 function renderTradingAnalytics(official, eurusdFrames = [], yenCrossCommand = null) {
   if (!forecastHeatmapEl || !profitCalendarEl || !official) return;

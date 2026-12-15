@@ -38,6 +38,27 @@
     return Number.isFinite(reported) && reported >= 0 ? Math.max(age, reported) : age;
   }
 
+  function pairForecastDisplay({ current, predicted, direction, quoteAgeSeconds, analyzedAt, horizonMinutes, now = Date.now() } = {}) {
+    const currentAvailable = Number.isFinite(Number(current)) && Number(current) > 0
+      && typeof quoteAgeSeconds === "number" && Number.isFinite(quoteAgeSeconds) && quoteAgeSeconds >= 0 && quoteAgeSeconds <= 75;
+    const targetAvailable = Number.isFinite(analyzedAt) && Number.isFinite(now) && Number.isFinite(horizonMinutes)
+      && horizonMinutes > 0 && analyzedAt <= now + 5000 && now <= analyzedAt + horizonMinutes * 60_000
+      && Number.isFinite(Number(predicted)) && Number(predicted) > 0;
+    const deltaPct = currentAvailable && targetAvailable ? (Number(predicted) / Number(current) - 1) * 100 : null;
+    return { currentAvailable, targetAvailable, deltaPct,
+      directionConflict: deltaPct !== null && Math.abs(deltaPct) >= 0.001
+        && ((direction === "up" && deltaPct < 0) || (direction === "down" && deltaPct > 0)) };
+  }
+
+  function cotReportFreshness(reportDate, now = Date.now()) {
+    const text = typeof reportDate === "string" ? reportDate.slice(0, 10) : "";
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+    if (!Number.isFinite(at) || !Number.isFinite(now) || at > now || new Date(at).toISOString().slice(0, 10) !== text)
+      return { valid: false, stale: false, ageDays: null };
+    const ageDays = Math.floor((now - at) / 86_400_000);
+    return { valid: true, stale: ageDays >= 14, ageDays };
+  }
+
   function mergeLiveMarkets(markets = [], rows = [], now = Date.now()) {
     const liveById = new Map(rows.map((row) => [row.id, row]));
     return markets.map((market) => {
@@ -92,5 +113,5 @@
     }
   }
 
-  root.WpsRefreshUtils = Object.freeze({ actualAgeSeconds, mergeLiveMarkets, mergeRevaluedMarkets, fetchJson, chartTickJst, chartTimeJst });
+  root.WpsRefreshUtils = Object.freeze({ actualAgeSeconds, pairForecastDisplay, cotReportFreshness, mergeLiveMarkets, mergeRevaluedMarkets, fetchJson, chartTickJst, chartTimeJst });
 })(globalThis);

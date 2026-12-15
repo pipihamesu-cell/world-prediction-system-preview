@@ -5,6 +5,7 @@
   const preferences = plugins.Preferences;
   const localNotifications = plugins.LocalNotifications;
   const pushNotifications = plugins.PushNotifications;
+  const nativeHttp = plugins.CapacitorHttp;
   const keys = {
     snapshot: "wps.mobile.snapshot.v1",
     position: "wps.mobile.position.v1",
@@ -122,6 +123,11 @@
     return ensureRemotePushRegistration();
   }
 
+  async function getConnectionStatus() {
+    const connection = await pushConnection();
+    return { apiUrl: connection.apiUrl, hasPin: Boolean(connection.pin) };
+  }
+
   async function fetchVoicevox(path, options = {}) {
     const methods = { "/api/voicevox/speakers": "GET", "/api/voicevox/synthesis": "POST" };
     const method = String(options.method || "GET").toUpperCase();
@@ -133,13 +139,24 @@
   }
 
   async function fetchLiveData(kind) {
-    const paths = { snapshot: "/api/snapshot?view=compact", quotes: "/api/live-fx?view=quotes", pivot: "/api/pivot-charts/m1", headlines: "/api/headline-news", biquote: "/api/biquote-stream", "pair-eurjpy": "/api/additional-pair?pair=eurjpy", "pair-gbpjpy": "/api/additional-pair?pair=gbpjpy", "pair-gbpusd": "/api/additional-pair?pair=gbpusd", "morning-eurjpy": "/api/morning-hold-study?pair=eurjpy", "morning-gbpjpy": "/api/morning-hold-study?pair=gbpjpy", "morning-gbpusd": "/api/morning-hold-study?pair=gbpusd" };
+    const paths = { snapshot: "/api/snapshot?view=compact", "snapshot-refresh": "/api/snapshot?view=compact&refresh=1", live: "/api/live-fx", quotes: "/api/live-fx?view=quotes", "paper-cost-analysis": "/api/paper-trading/cost-analysis", pivot: "/api/pivot-charts/m1", headlines: "/api/headline-news", twelve: "/api/twelve-data-stream", biquote: "/api/biquote-stream", "pair-eurjpy": "/api/additional-pair?pair=eurjpy", "pair-gbpjpy": "/api/additional-pair?pair=gbpjpy", "pair-gbpusd": "/api/additional-pair?pair=gbpusd", "morning-eurjpy": "/api/morning-hold-study?pair=eurjpy", "morning-gbpjpy": "/api/morning-hold-study?pair=gbpjpy", "morning-gbpusd": "/api/morning-hold-study?pair=gbpusd" };
     if (!native || !Object.hasOwn(paths, kind)) throw new Error("取得先の指定が不正です");
     const connection = await pushConnection();
     if (!connection.apiUrl || !connection.pin) throw new Error("接続先とPINを設定してください");
+    const timeoutMs = kind === "snapshot-refresh" ? 120_000 : kind === "snapshot" ? 60_000 : 15_000;
+    if (nativeHttp?.request) {
+      const response = await nativeHttp.request({ url: `${connection.apiUrl}${paths[kind]}`, method: "GET",
+        headers: { "x-access-pin": connection.pin }, responseType: "json", disableRedirects: true,
+        connectTimeout: 15_000, readTimeout: timeoutMs });
+      if (!Number.isInteger(response?.status) || response.status < 200 || response.status >= 300)
+        throw new Error(`最新データを取得できません (${response?.status ?? "不明"})`);
+      const data = typeof response.data === "string" ? JSON.parse(response.data) : response.data;
+      if (!data || typeof data !== "object") throw new Error("最新データの形式が不正です");
+      return data;
+    }
     const response = await fetch(`${connection.apiUrl}${paths[kind]}`, {
       headers: { "x-access-pin": connection.pin }, cache: "no-store", redirect: "error",
-      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(15_000) } : {})
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(timeoutMs) } : {})
     });
     if (!response.ok) throw new Error(`最新データを取得できません (${response.status})`);
     return response.json();
@@ -263,12 +280,7 @@
     tradeSyncInFlight = (async () => {
       const connection = await pushConnection();
       if (!connection.apiUrl || !connection.pin) return false;
-      const response = await fetch(`${connection.apiUrl}/api/snapshot?view=compact`, {
-        headers: { "x-access-pin": connection.pin }, cache: "no-store", redirect: "error",
-        ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? { signal: AbortSignal.timeout(10_000) } : {})
-      });
-      if (!response.ok) throw new Error("仮想口座の最新状態を取得できません");
-      const snapshot = await response.json();
+      const snapshot = await fetchLiveData("snapshot");
       const generatedAt = Date.parse(snapshot?.generatedAt || "");
       if (!Number.isFinite(generatedAt) || generatedAt > Date.now() || Date.now() - generatedAt > 5 * 60_000) return false;
       await syncTradeNotifications(snapshot);
@@ -316,6 +328,7 @@
     enableTradeNotifications,
     showNotificationTest,
     setPushConnection,
+    getConnectionStatus,
     fetchVoicevox,
     fetchLiveData,
     fetchTimeMachine,

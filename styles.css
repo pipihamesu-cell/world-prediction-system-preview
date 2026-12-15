@@ -1522,11 +1522,15 @@ html {
 
 .cot-head {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
 }
+#cot-refresh { padding: 5px 10px; color: var(--text); border: 1px solid var(--line); border-radius: 4px; background: var(--panel-soft); cursor: pointer; }
+#cot-refresh:disabled { opacity: .6; cursor: wait; }
 
 .cot-head span,
 .cot-head strong {
@@ -6465,10 +6469,13 @@ body.design-command .price { font-family: ui-monospace, Consolas, monospace; }
 .pair-decision-heading strong { color: #f5fbfc; font-size: 17px; }
 .pair-decision-heading small { color: #8da2aa; font-size: 10px; text-align: right; }
 .top-manual-refresh { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin: 0; padding: 7px 10px; color: #dff9ff; border: 1px solid rgba(97,216,255,.48); border-radius: 5px; background: #092630; cursor: pointer; }
+.pair-decision-heading #refresh { width: auto; height: auto; }
 .top-manual-refresh:hover { background: #0d3643; }
 .top-manual-refresh:disabled { opacity: .58; cursor: wait; }
 .top-manual-refresh b { font-size: 18px; line-height: 1; }
 .top-manual-refresh em { font-size: 11px; font-style: normal; font-weight: 800; }
+.native-connection-warning:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; color: #ffe6aa; background: #35260c; font-size: 12px; }
+.native-connection-warning button { padding: 5px 9px; color: #fff; border: 1px solid #b48b38; border-radius: 4px; background: #49330e; cursor: pointer; }
 .pair-decision-cards { min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pair-decision-card {
   min-width: 0;
@@ -6504,7 +6511,7 @@ body.design-command .price { font-family: ui-monospace, Consolas, monospace; }
 .pair-decision-card.buy .pair-decision-action :is(b, strong) { color: #ff5962; }
 .pair-decision-card.sell .pair-decision-action :is(b, strong) { color: #4bb0ff; }
 .pair-decision-price strong { overflow: hidden; color: #f4fbfd; font: 900 22px ui-monospace, Consolas, monospace; text-overflow: ellipsis; }
-.pair-decision-price small { overflow: hidden; color: #a8bac0; font: 700 10px ui-monospace, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.pair-decision-price small { color: #a8bac0; font: 700 10px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 .pair-decision-horizons { min-width: 0; display: grid; gap: 5px; }
 .pair-decision-horizons span { display: flex; justify-content: space-between; gap: 8px; color: #84999f; font-size: 10px; }
 .pair-decision-horizons b { overflow: hidden; color: #e0eaed; text-overflow: ellipsis; white-space: nowrap; }

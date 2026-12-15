@@ -7,7 +7,7 @@
       const timestamp = Date.parse(quote.at || "");
       const valid = Number.isFinite(value) && value > 0 && Number.isFinite(timestamp) && timestamp <= now && quote.synthetic !== true && row.synthetic !== true;
       const age = valid ? Math.max(0, Math.floor((now - timestamp) / 1000)) : null;
-      return { id, label: id === "eurusd" ? "EUR/USD" : "USD/JPY", price: valid ? value.toFixed(id === "eurusd" ? 5 : 3) : "----",
+      return { id, label: id === "eurusd" ? "EUR/USD" : "USD/JPY", price: valid && now - timestamp <= 30000 && quote.sourceTimestampVerified !== false ? value.toFixed(id === "eurusd" ? 5 : 3) : "----",
         provider: valid ? String(quote.provider || "取得元不明") : "取得待ち", age, stale: !valid || age > 15 };
     });
   }

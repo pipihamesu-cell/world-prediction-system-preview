@@ -3,7 +3,7 @@ const FEATURE_FLAGS = Object.freeze({ globe3d: true });
 const NATIVE_APP_MODE = Boolean(globalThis.WpsNative?.isNative);
 const STATIC_PREVIEW_MODE = location.hostname.endsWith("github.io") || NATIVE_APP_MODE;
 let nativeSnapshotIsLive = false;
-const { actualAgeSeconds, mergeLiveMarkets, mergeRevaluedMarkets, fetchJson, chartTickJst, chartTimeJst } = globalThis.WpsRefreshUtils;
+const { actualAgeSeconds, pairForecastDisplay, cotReportFreshness, mergeLiveMarkets, mergeRevaluedMarkets, fetchJson, chartTickJst, chartTimeJst } = globalThis.WpsRefreshUtils;
 const signedYen = (value) => `${Number(value || 0) >= 0 ? "+" : ""}${Number(value || 0).toLocaleString("ja-JP", { maximumFractionDigits: 0 })}円`;
 const escapeMarkup = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 const globeEl = document.getElementById("globe");
@@ -214,6 +214,8 @@ const forecastNewsflashTrackEl = document.getElementById("forecast-newsflash-tra
 const pairDecisionDeckEl = document.getElementById("pair-decision-deck");
 const pairDecisionCardsEl = document.getElementById("pair-decision-cards");
 const pairDecisionUpdatedEl = document.getElementById("pair-decision-updated");
+const nativeConnectionWarningEl = document.getElementById("native-connection-warning");
+const nativeConnectionWarningTextEl = document.getElementById("native-connection-warning-text");
 const fullWidthChartStackEl = document.getElementById("full-width-chart-stack");
 const fullWidthGateStackEl = document.getElementById("full-width-gate-stack");
 const paperPositionBarEl = document.getElementById("paper-position-bar");
@@ -2596,9 +2598,9 @@ function renderAndroidAccess(access, highConfidenceNotification = latestSnapshot
       <small>Web ${Number(highConfidenceNotification.subscriptions || 0)}台 / Android即時 ${Number(highConfidenceNotification.native?.devices || 0)}台 / ${serverPushDetail}</small>
     </div>
     ${NATIVE_APP_MODE ? `<form class="android-notification-connection" data-native-connection>
-      <label>通知先のHTTPS URL <input name="apiUrl" type="url" autocomplete="url" placeholder="https://...ts.net" required></label>
+      <label>PC接続先のHTTPS URL <input name="apiUrl" type="url" autocomplete="url" placeholder="https://...ts.net:8443" required></label>
       <label>PIN <input name="pin" type="password" inputmode="numeric" autocomplete="off" required></label>
-      <button type="submit">通知先を保存</button><span data-native-connection-status role="status"></span>
+      <button type="submit">PCに接続</button><span data-native-connection-status role="status"></span>
     </form>` : ""}
   `;
 
@@ -2606,6 +2608,9 @@ function renderAndroidAccess(access, highConfidenceNotification = latestSnapshot
   if (nativeConnectionForm) {
     nativeConnectionForm.elements.apiUrl.value = pendingApiUrl;
     nativeConnectionForm.elements.pin.value = pendingPin;
+    globalThis.WpsNative.getConnectionStatus?.().then((connection) => {
+      if (nativeConnectionForm.isConnected && !nativeConnectionForm.elements.apiUrl.value) nativeConnectionForm.elements.apiUrl.value = connection.apiUrl || "";
+    }).catch(() => {});
   }
   androidAccessEl.querySelector("[data-native-connection]")?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -2614,7 +2619,10 @@ function renderAndroidAccess(access, highConfidenceNotification = latestSnapshot
     try {
       await globalThis.WpsNative.setPushConnection({ apiUrl: form.elements.apiUrl.value, pin: form.elements.pin.value });
       form.elements.pin.value = "";
-      status.textContent = "通知先を保存しました。端末への受信は別途確認してください。";
+      status.textContent = "接続先を保存しました。PCから最新データを取得中です。";
+      const connected = await loadSnapshot(true);
+      const currentStatus = androidAccessEl.querySelector("[data-native-connection-status]");
+      if (currentStatus) currentStatus.textContent = connected ? "PCに接続しました。" : "PCに接続できません。URL・PIN・Tailscaleを確認してください。";
     } catch (error) {
       status.textContent = error.message || "通知先を保存できませんでした。";
     }
@@ -2823,13 +2831,15 @@ function renderCotWeeklyPosition(cot, label, note = "") {
   </section>`;
 }
 
-function renderCotAnalysis(cot) {
+function renderCotAnalysis(cot, { isCached = false, cacheSource = "device", now = Date.now() } = {}) {
   if (!cotPanelEl || !cotStatusEl || !cotAnalysisEl) return;
   const flowDetailsOpen = cotAnalysisEl.querySelector?.("#cot-flow-details")?.open === true;
   const ledgerDetailsOpen = cotAnalysisEl.querySelector?.("#cot-forward-ledger")?.open === true;
   const tone = cot?.direction || "flat";
   cotPanelEl.className = `cot-wrap ${tone}`;
-  cotStatusEl.textContent = cot ? `${cot.verdict || "週次監視"} / ${new Date(cot.reportDate).toLocaleDateString("ja-JP")}` : "取得待ち";
+  const freshness = cotReportFreshness(cot?.reportDate, now);
+  const ageLabel = isCached ? (cacheSource === "server" ? "サーバー保存値・更新中" : "端末保存値・PC接続待ち") : freshness.stale ? `報告日が古い・${freshness.ageDays}日前` : "週次報告";
+  cotStatusEl.textContent = cot && freshness.valid ? `${ageLabel} / 基準日 ${String(cot.reportDate).slice(0, 10).replaceAll("-", "/")}` : "報告日を確認中";
 
   if (!cot) {
     cotAnalysisEl.innerHTML = `
@@ -3604,9 +3614,10 @@ function renderPairDecisionDeck(snapshot) {
   const eurusdFrames = snapshot?.eurusdTimeframes || [];
   const usdjpyFrames = yenCommand.timeframes || [];
   const eurusdSimulation = snapshot?.probabilitySimulation || {};
-  const analyzedAt = new Date(snapshot?.generatedAt || Date.now()).getTime();
+  const analyzedAt = Date.parse(snapshot?.generatedAt || "");
   const horizonMinutes = Math.max(1, Number(snapshot?.horizonMinutes || 10));
   const validUntil = analyzedAt + horizonMinutes * 60_000;
+  const analysisIsCurrent = Number.isFinite(analyzedAt) && analyzedAt <= Date.now() + 5000 && Date.now() <= validUntil;
   const findFrame = (items, key) => items.find((item) => item.key === key);
   const direction = (value) => value === "up" ? "buy" : value === "down" ? "sell" : "waiting";
   const action = (value) => value === "up" ? "買い方向" : value === "down" ? "売り方向" : "方向不明";
@@ -3614,8 +3625,8 @@ function renderPairDecisionDeck(snapshot) {
   const horizon = (item) => item ? `${arrow(item.direction)} ${action(item.direction)}` : "確認中";
   const price = (value, digits) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value).toFixed(digits) : "--";
   const eurusdDisplay = summarizeEurusdDisplay(eurusdSimulation);
-  const eurusdDirection = eurusdSimulation.finalDecision?.direction || eurusdSimulation.direction || "flat";
-  const usdjpyDirection = usdjpy.direction || "flat";
+  const eurusdDirection = analysisIsCurrent ? (eurusdSimulation.finalDecision?.direction || eurusdSimulation.direction || "flat") : "flat";
+  const usdjpyDirection = analysisIsCurrent ? (usdjpy.direction || "flat") : "flat";
   const comparison = document.getElementById("pair-direction-comparison");
   if (comparison) {
     const comparable = [eurusdDirection, usdjpyDirection].every((value) => value === "up" || value === "down");
@@ -3657,8 +3668,8 @@ function renderPairDecisionDeck(snapshot) {
       label: "USD/JPY",
       direction: usdjpyDirection,
       current: usdjpyMarket?.quote?.value ?? usdjpy.current,
-      predicted: usdjpy.predicted ?? usdjpyMarket?.forecast?.predicted,
-      deltaPct: usdjpy.deltaPct ?? usdjpyMarket?.forecast?.deltaPct,
+      predicted: usdjpyMarket?.forecast?.predicted ?? usdjpy.predicted,
+      deltaPct: usdjpyMarket?.forecast?.deltaPct ?? usdjpy.deltaPct,
       confidence: usdjpyDirection === "flat" ? null : usdjpyConfidence,
       fresh: usdjpyMarket?.quote?.at ? actualAgeSeconds(usdjpyMarket.quote.at, usdjpyMarket.quote.freshnessSeconds) : usdjpy.freshnessSeconds,
       h4: findFrame(usdjpyFrames, "h4"),
@@ -3703,7 +3714,8 @@ function renderPairDecisionDeck(snapshot) {
   pairDecisionDeckEl.className = "pair-decision-deck live";
   pairDecisionCardsEl.innerHTML = cards.map((card) => {
     const tone = card.id === "eurusd" && card.qualityDecision !== "品質条件を通過" ? "waiting" : direction(card.direction);
-    const delta = Number(card.deltaPct || 0);
+    const { currentAvailable: currentValid, targetAvailable: targetValid, deltaPct: delta, directionConflict } = pairForecastDisplay({
+      current: card.current, predicted: card.predicted, direction: card.direction, quoteAgeSeconds: card.fresh, analyzedAt, horizonMinutes });
     const state = nextStates[card.id] || {};
     const recentlyChanged = Boolean(state.previousDirection && state.previousDirection !== card.direction && Date.now() - Number(state.changedAt || 0) < PAIR_DECISION_CHANGE_ALERT_MS);
     const changeLabel = recentlyChanged ? `${action(state.previousDirection)} → ${action(card.direction)}に変更` : "";
@@ -3720,9 +3732,9 @@ function renderPairDecisionDeck(snapshot) {
       ${recentlyChanged ? `<mark class="pair-decision-change-badge">判断変更 ${escapeMarkup(changeLabel)}</mark>` : ""}
       <div class="pair-decision-symbol"><span>${card.label}</span><small>予測方向（発注判断ではない）</small></div>
       <div class="pair-decision-action"><b>${arrow(card.direction)}</b><strong>${action(card.direction)}</strong><em>モデル判断・勝率ではありません</em></div>
-      ${card.id === "eurusd" ? `<div class="pair-decision-score"><span>予測品質: ${escapeMarkup(card.qualityDecision)}（仮想取引は別条件）</span></div>` : ""}
-      <div class="pair-decision-price"><span>10分予測</span><strong>${price(card.predicted, card.digits)}</strong><small>予測幅 ${delta >= 0 ? "+" : ""}${delta.toFixed(4)}%</small></div>
+      <div class="pair-decision-price"><span>10分予測 / 現在 ${currentValid ? price(card.current, card.digits) : "確認待ち"}</span><strong>${targetValid ? price(card.predicted, card.digits) : "予測更新待ち"}</strong><small>${delta === null ? "価格または予測時刻を確認中" : `現在値との差 ${delta >= 0 ? "+" : ""}${delta.toFixed(4)}%`} / 分析 ${Number.isFinite(analyzedAt) ? formatCandleTime(snapshot.generatedAt) : "時刻不明"}${directionConflict ? " / 方向と目標値が不一致" : ""}</small></div>
       <div class="pair-decision-horizons"><span>4時間 <b>${horizon(card.h4)}</b></span><span>日足 <b>${horizon(card.d1)}</b></span></div>
+      ${card.id === "eurusd" ? `<div class="pair-decision-score"><span>予測品質: ${escapeMarkup(card.qualityDecision)}（仮想取引は別条件）</span></div>` : ""}
       <div class="pair-decision-explanation"><span>判断理由</span><strong>${escapeMarkup(card.reason)}</strong></div>
       <div class="pair-trend-flow"><b>確定足の流れ（参考・単一価格源）</b><span>${["m5", "m15", "h1", "h4"].map((key) => { const frame = findFrame(card.flowFrames, key); const flow = currentTrendFlow(frame); const labels = { m5: "5分", m15: "15分", h1: "1時間", h4: "4時間" }; return `${labels[key]}: ${flow ? `${flow.label}（${formatCandleTime(flow.closedAt)}確定）` : "判定不可"}`; }).map(escapeMarkup).join(" / ")}</span><span>${escapeMarkup(flowRelation)} / 過去12本の構造比較。取引判断には未採用</span></div>
       ${persistentChangeLabel ? `<div class="pair-decision-change-history">${escapeMarkup(persistentChangeLabel)}</div>` : ""}
@@ -4629,18 +4641,24 @@ function renderCountryRisk(items) {
   `).join("");
 }
 
+let quoteExpiryTimer;
 function renderMapLiveFx(markets, generatedAt = latestFxGeneratedAt) {
+  clearTimeout(quoteExpiryTimer);
+  const now = Date.now();
+  const expiry = Math.min(...(markets || []).map(row => Date.parse(row.quote?.at || row.at || "") + 30001)
+    .filter(time => time > now && time <= now + 30001));
+  if (Number.isFinite(expiry)) quoteExpiryTimer = setTimeout(() => renderMapLiveFx(markets, generatedAt), expiry - now);
   const reference = document.getElementById("local-reference-quotes");
   if (reference && globalThis.WpsReferenceQuotes) {
     reference.innerHTML = globalThis.WpsReferenceQuotes.build(markets || []).map((row) =>
-      `<div class="${row.stale ? "stale" : "fresh"}"><span>${row.label}</span><strong>${row.price}</strong><small title="${importantNewsEscape(row.provider)}">${importantNewsEscape(row.provider.split(" / ")[0])} / ${row.age === null ? "時刻未確認" : `${row.age}秒前${row.stale ? "・遅延" : ""}`}</small></div>`).join("");
+      `<div class="${row.stale ? "stale" : "fresh"}"><span>${row.label}</span><strong>${row.price}</strong><small title="${importantNewsEscape(row.provider)}">${row.price === "----" ? "最新価格を再取得中" : `${importantNewsEscape(row.provider.split(" / ")[0])} / ${row.age}秒前${row.stale ? "・遅延" : ""}`}</small></div>`).join("");
   }
   if (!mapLiveFxEl || !mapLiveFxQuotesEl) return;
   const selected = ["eurusd", "usdjpy"].map((id) => (markets || []).find((market) => market.id === id)).filter(Boolean);
   if (!selected.length) return;
   let allFresh = true;
   mapLiveFxQuotesEl.innerHTML = selected.map((market) => {
-    const value = Number(market.value ?? market.quote?.value ?? market.forecast?.current);
+    const value = Number(globalThis.WpsReferenceQuotes.build([market], now).find(row => row.id === market.id)?.price);
     const previous = previousLiveFxValues.get(market.id);
     const direction = Number.isFinite(previous) && value !== previous ? value > previous ? "up" : "down" : "flat";
     if (Number.isFinite(value)) previousLiveFxValues.set(market.id, value);
@@ -4652,7 +4670,7 @@ function renderMapLiveFx(markets, generatedAt = latestFxGeneratedAt) {
     const detail = market.synthetic || market.quote?.synthetic ? "疑似値 / 取引不可" : Number.isFinite(freshness)
       ? `記録 ${Math.round(freshness)}秒前${fresh ? "" : " / 遅延"}${sourceCount ? ` / ${sourceCount}系統` : ""}`
       : "取得時刻不明";
-    return `<div class="${direction}"><span>${market.label}</span><strong>${Number.isFinite(value) && value > 0 ? value.toFixed(decimals) : "-----"}</strong><small title="記録時刻は価格元の時刻または受信時刻です。FX会社の約定価格ではありません。">${detail}</small></div>`;
+    return `<div class="${direction}"><span>${market.label}</span><strong>${Number.isFinite(value) && value > 0 && freshness <= 30 && !market.synthetic && !market.quote?.synthetic ? value.toFixed(decimals) : "-----"}</strong><small title="記録時刻は価格元の時刻または受信時刻です。FX会社の約定価格ではありません。">${detail}</small></div>`;
   }).join("");
   mapLiveFxEl.classList.toggle("stale", !allFresh);
   mapLiveFxTimeEl.textContent = generatedAt ? `配信 ${new Date(generatedAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "配信待ち";
@@ -4682,7 +4700,7 @@ function mergeLiveFxIntoSnapshot(rows = [], generatedAt = new Date().toISOString
 async function refreshMapLiveFx() {
   if (!mapLiveFxEl || document.hidden || (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE)) return;
   try {
-    const { response, payload } = await fetchJson("/api/live-fx", {
+    const { response, payload } = NATIVE_APP_MODE ? { response: { status: 200, headers: { get: () => "" } }, payload: await globalThis.WpsNative.fetchLiveData("live") } : await fetchJson("/api/live-fx", {
       cache: "no-cache",
       headers: liveFxEtag ? { "If-None-Match": liveFxEtag } : {}
     }, 20_000);
@@ -4818,7 +4836,7 @@ async function refreshBiquoteReference() {
     const bySymbol = new Map((Array.isArray(data.quotes) ? data.quotes : []).map((row) => [row.symbol, row]));
     const items = ["EURUSD", "USDJPY", "EURJPY", "GBPJPY", "GBPUSD"].map((symbol) => {
       const row = bySymbol.get(symbol);
-      if (!row || !Number.isFinite(row.value) || !Number.isFinite(row.ageSeconds)) return `${symbol.slice(0, 3)}/${symbol.slice(3)} 取得待ち`;
+      if (!row || !Number.isFinite(row.value) || !Number.isFinite(row.ageSeconds) || row.stale || row.ageSeconds < 0 || row.ageSeconds > 30) return `${symbol.slice(0, 3)}/${symbol.slice(3)} 取得待ち`;
       return `${symbol.slice(0, 3)}/${symbol.slice(3)} ${row.value.toFixed(symbol.endsWith("JPY") ? 3 : 5)}（${row.ageSeconds}秒前${row.stale ? "・古い値" : ""}）`;
     });
     element.textContent = `biquote配信（EUR/USD・USD/JPYは価格照合後に採用する場合あり）: ${labels[data.status] || "状態確認中"} / ${items.join(" / ")}`;
@@ -4831,11 +4849,11 @@ async function refreshTwelveStreamReference() {
   if (!element || document.hidden || twelveStreamRequestInFlight || (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE)) return;
   twelveStreamRequestInFlight = true;
   try {
-    const response = await fetch("/api/twelve-data-stream", { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+    const response = NATIVE_APP_MODE ? { ok: true, json: () => globalThis.WpsNative.fetchLiveData("twelve") } : await fetch("/api/twelve-data-stream", { cache: "no-store", signal: AbortSignal.timeout(5_000) });
     if (!response.ok) throw new Error("unavailable");
     const data = await response.json();
     const labels = { disabled: "配信未有効", key_required: "APIキー未設定", unsupported: "実行環境が未対応", waiting: "接続待ち", connecting: "接続中", subscribing: "購読確認中", connected: "接続中", subscription_failed: "購読不可・契約を確認", reconnecting: "再接続中", connection_error: "接続エラー" };
-    const values = (Array.isArray(data.quotes) ? data.quotes : []).filter((row) => ["EUR/USD", "USD/JPY"].includes(row.symbol) && Number.isFinite(row.value)).map((row) => `${row.symbol} ${row.value} / ${row.ageSeconds}秒前${row.stale ? "・古い値" : ""}`);
+    const values = (Array.isArray(data.quotes) ? data.quotes : []).filter((row) => ["EUR/USD", "USD/JPY"].includes(row.symbol) && Number.isFinite(row.value) && !row.stale && Number.isFinite(row.ageSeconds) && row.ageSeconds >= 0 && row.ageSeconds <= 30).map((row) => `${row.symbol} ${row.value} / ${row.ageSeconds}秒前${row.stale ? "・古い値" : ""}`);
     const unavailable = ["EUR/USD", "USD/JPY"].filter((symbol) => data.subscriptions?.[symbol] === "unavailable").map((symbol) => `${symbol} 購読不可`);
     element.textContent = `Twelve Data配信参考値（予測・仮想取引には未使用）: ${labels[data.status] || "状態確認中"}${values.length ? ` / ${values.join(" / ")}` : ""}${unavailable.length ? ` / ${unavailable.join(" / ")}` : ""}`;
   } catch { element.textContent = "Twelve Data配信参考値: 接続状態を確認できません"; }
@@ -5485,20 +5503,40 @@ function renderPaperPositionBar(official, shadow = null) {
     <div><span>急変退避 / 保有時間</span><strong>${emergency.label || "監視準備"}</strong><small>${holdingMinutes}分 / ${emergency.reason || "照合価格を確認中"}</small></div>`;
 }
 
-async function refreshPaperCostAnalysis() {
-  if (!paperCostAnalysisEl?.open || !paperCostAnalysisContentEl) return;
-  try {
-    const response = await fetch("/api/paper-trading/cost-analysis", { cache: "no-store", signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error("取得失敗");
-    const data = await response.json();
+function formatPaperCostAnalysis(data) {
     const groups = Array.isArray(data?.estimatedCosts?.groups) ? data.estimatedCosts.groups.filter(row => row.mode === "continuous-signal") : [];
     const labels = { eurusd: "EUR/USD", usdjpy: "USD/JPY", eurjpy: "EUR/JPY", gbpjpy: "GBP/JPY", gbpusd: "GBP/USD" };
     const yen = value => `${value > 0 ? "+" : ""}${Number(value).toLocaleString("ja-JP")}円`;
-    const lines = groups.map(row => `${labels[row.assetId] || "不明"} ${row.side === "long" ? "買い" : "売り"} / ${row.stressed ? "推定費用が高い状態" : "通常の推定費用"}: ${row.trades}件 ${yen(row.netPnl)}`);
-    const stamp = new Date(data.generatedAt);
-    paperCostAnalysisContentEl.textContent = [Number.isFinite(stamp.getTime()) ? `更新 ${stamp.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : "更新時刻不明",
+    const lines = groups.filter(row => labels[row.assetId] && ["long", "short"].includes(row.side) && typeof row.stressed === "boolean"
+      && Number.isInteger(row.trades) && Number.isFinite(row.netPnl)).map(row => `${labels[row.assetId]} ${row.side === "long" ? "買い" : "売り"} / ${row.stressed ? "推定費用が高い状態" : "通常の推定費用"}: ${row.trades}件 ${yen(row.netPnl)}`);
+    const comparisons = (Array.isArray(data?.retrospective?.groups) ? data.retrospective.groups : []).flatMap(row => {
+      const [asset, side] = typeof row?.key === "string" ? row.key.split(":") : [];
+      const result = row?.later;
+      if (!labels[asset] || !["long", "short"].includes(side) || !Number.isInteger(result?.opportunities)
+        || result.opportunities < 1 || !Number.isInteger(result.skipped) || !Number.isInteger(result.skippedWinners)
+        || !Number.isFinite(result.baselineNetPnl) || !Number.isFinite(result.candidateNetPnl)) return [];
+      return [`${labels[asset]} ${side === "long" ? "買い" : "売り"}: 後半${result.opportunities}件 / 実績 ${yen(result.baselineNetPnl)} / 見送り試算 ${yen(result.candidateNetPnl)} / 見送り${result.skipped}件（うち利益${result.skippedWinners}件）`];
+    });
+    const stamp = typeof data?.generatedAt === "string" ? new Date(data.generatedAt) : new Date(NaN);
+    const excluded = Number.isInteger(data?.estimatedCosts?.excluded) ? data.estimatedCosts.excluded : "不明";
+    return [Number.isFinite(stamp.getTime()) ? `更新 ${stamp.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}` : "更新時刻不明",
       ...(lines.length ? lines : ["条件を満たす継続試験の決済はありません"]),
-      `対象外 ${Number(data?.estimatedCosts?.excluded || 0)}件 / 費用は推定値。過去の分類であり、見送り後の利益を示すものではありません。`].join("\n");
+      `対象外 ${excluded}件 / 費用は推定値です。`, "高費用の見送り比較（後半の過去試算）",
+      ...(comparisons.length ? comparisons : ["比較できる取引はありません"]),
+      "別の取引機会・残高・建玉の変化は再現していません。将来の収益を示すものではありません。"].join("\n");
+}
+
+async function refreshPaperCostAnalysis() {
+  if (!paperCostAnalysisEl?.open || !paperCostAnalysisContentEl) return;
+  try {
+    let data;
+    if (NATIVE_APP_MODE) data = await globalThis.WpsNative.fetchLiveData("paper-cost-analysis");
+    else {
+      const response = await fetch("/api/paper-trading/cost-analysis", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("取得失敗");
+      data = await response.json();
+    }
+    paperCostAnalysisContentEl.textContent = formatPaperCostAnalysis(data);
   } catch {
     paperCostAnalysisContentEl.textContent = "取引費用の分析を取得できません。接続を確認してください。";
   }
@@ -6357,8 +6395,29 @@ async function askCurrentStatus(question) {
   }
 }
 
+let lastCotAutoRefreshAt = 0;
+function showNativeConnectionWarning(error) {
+  if (!NATIVE_APP_MODE || !nativeConnectionWarningEl || !nativeConnectionWarningTextEl) return;
+  const message = String(error?.message || "");
+  nativeConnectionWarningTextEl.textContent = /接続先とPIN/.test(message) ? "PC接続先とPINが未設定です"
+    : /\(401\)/.test(message) ? "PCのPINを確認してください"
+      : error?.name === "TimeoutError" ? "PCの応答が時間切れです。Tailscaleを確認してください"
+        : "PCに接続できません。Tailscaleと接続先を確認してください";
+  nativeConnectionWarningEl.hidden = false;
+  if (!androidAccessEl?.querySelector("[data-native-connection]")) renderAndroidAccess({}, {});
+}
+
+function queueCotRefreshIfStale(cot, { isCached = false, now = Date.now() } = {}) {
+  if (isCached || document.hidden || (STATIC_PREVIEW_MODE && !NATIVE_APP_MODE) || !cotReportFreshness(cot?.reportDate, now).stale
+    || (lastCotAutoRefreshAt && now - lastCotAutoRefreshAt < 15 * 60_000)) return false;
+  lastCotAutoRefreshAt = now;
+  setTimeout(() => { if (!document.hidden && !refreshButton.disabled) loadSnapshot(true); }, 1000);
+  return true;
+}
+
 async function loadSnapshot(forceFull = false) {
   refreshButton.disabled = true;
+  if (NATIVE_APP_MODE && pairDecisionUpdatedEl) pairDecisionUpdatedEl.textContent = "PCサーバーに接続中";
   try {
     const fullRefresh = Boolean(forceFull) || !latestSnapshot || Date.now() - lastFullSnapshotAt >= deliveryCadence().full;
     const localRealtime = isLocalRealtimeClient();
@@ -6377,7 +6436,7 @@ async function loadSnapshot(forceFull = false) {
     let usingNativeCache = false;
     try {
       const { response, payload: responsePayload } = NATIVE_APP_MODE
-        ? { response: { status: 200, headers: { get: () => "" } }, payload: await globalThis.WpsNative.fetchLiveData("snapshot") }
+        ? { response: { status: 200, headers: { get: () => "" } }, payload: await globalThis.WpsNative.fetchLiveData(forceFull ? "snapshot-refresh" : "snapshot") }
         : await fetchJson(endpoint, {
         cache: "no-cache",
         headers: currentEtag ? { "If-None-Match": currentEtag } : {}
@@ -6387,8 +6446,11 @@ async function loadSnapshot(forceFull = false) {
       if (fullRefresh) snapshotEtag = responseEtag;
       else coreSnapshotEtag = responseEtag;
       payload = responsePayload;
+      if (NATIVE_APP_MODE && nativeConnectionWarningEl) nativeConnectionWarningEl.hidden = true;
       if (NATIVE_APP_MODE) await globalThis.WpsNative.saveSnapshot(payload);
     } catch (networkError) {
+      showNativeConnectionWarning(networkError);
+      if (forceFull) throw networkError;
       const cached = NATIVE_APP_MODE ? await globalThis.WpsNative.loadSnapshot() : null;
       if (cached?.snapshot) payload = cached.snapshot;
       else if (NATIVE_APP_MODE) payload = (await fetchJson(globalThis.WpsNative.snapshotUrl, { cache: "no-cache" }, 30_000)).payload;
@@ -6443,7 +6505,7 @@ async function loadSnapshot(forceFull = false) {
     renderMobileLearningStatus(snapshot);
     renderOperationalReadiness(snapshot);
     renderMarketTape(snapshot.markets);
-    renderMapLiveFx(snapshot.markets, snapshot.generatedAt);
+    renderMapLiveFx(usingNativeCache ? [...latestLiveFxById.values()] : snapshot.markets, snapshot.generatedAt);
     renderMarkets(snapshot.markets);
     renderGlobe(snapshot);
     renderFinanceMonitorOverview(snapshot.financeMonitor);
@@ -6463,7 +6525,9 @@ async function loadSnapshot(forceFull = false) {
     renderFxNews(snapshot.fxNews || []);
     renderImportantInfo(snapshot.importantEurusdItems || []);
     renderEconomicCalendar(snapshot.economicCalendar);
-    renderCotAnalysis(snapshot.cotAnalysis);
+    const cotIsCached = usingNativeCache || snapshot.delivery?.mode === "stale-cache";
+    renderCotAnalysis(snapshot.cotAnalysis, { isCached: cotIsCached, cacheSource: usingNativeCache ? "device" : "server" });
+    queueCotRefreshIfStale(snapshot.cotAnalysis, { isCached: cotIsCached });
     if (detailMode === "full") renderEurusdOptions(snapshot.eurusdOptions);
     renderMarketCommandCenter(snapshot.marketCommandCenter);
     renderCentralBankTone(snapshot.centralBankTone);
@@ -6512,9 +6576,13 @@ async function loadSnapshot(forceFull = false) {
       : `${generatedTime}${delivery.refreshing ? " / 裏側で更新中" : ""}`;
     updatedAtEl.title = delivery.message || "最新データ";
     feedStatusEl.classList.toggle("live", !usingNativeCache && delivery.mode !== "stale-cache");
+    return true;
   } catch (error) {
+    showNativeConnectionWarning(error);
     updatedAtEl.textContent = `オフライン: ${error.message}`;
+    if (forceFull && pairDecisionUpdatedEl) pairDecisionUpdatedEl.textContent = "更新失敗・接続を確認してください";
     feedStatusEl.classList.remove("live");
+    return false;
   } finally {
     refreshButton.disabled = false;
   }
@@ -6690,6 +6758,16 @@ refreshButton.addEventListener("click", async () => {
     refreshButton.classList.remove("refreshing");
     if (label) label.textContent = "今すぐ更新";
   }
+});
+document.getElementById("cot-refresh")?.addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  if (refreshButton.disabled) { cotStatusEl.textContent = "更新中です"; return; }
+  const previous = cotStatusEl.textContent;
+  button.disabled = true;
+  cotStatusEl.textContent = "CFTCを更新中";
+  try {
+    if (!await loadSnapshot(true)) cotStatusEl.textContent = `更新失敗 / ${previous}`;
+  } finally { button.disabled = false; }
 });
 shockSearchInputEl?.addEventListener("input", () => renderShockLog(latestShockLogs));
 shockDirectionFilterEl?.addEventListener("change", () => renderShockLog(latestShockLogs));

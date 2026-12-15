@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <title>&#19990;&#30028;&#20104;&#28204;&#12471;&#12473;&#12486;&#12512;</title>
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./styles.css?v=393" />
+    <link rel="stylesheet" href="./styles.css?v=398" />
   </head>
   <body>
     <aside id="voice-live-caption" class="voice-live-caption" aria-label="音声読み上げテロップ" hidden>
@@ -23,6 +23,7 @@
           <small id="pair-decision-updated">最新分析を同期中</small>
           <button id="refresh" class="top-manual-refresh" type="button" title="価格・チャート・予測を今すぐ更新" aria-label="価格・チャート・予測を今すぐ更新"><b aria-hidden="true">↻</b><em>今すぐ更新</em></button>
         </div>
+        <div id="native-connection-warning" class="native-connection-warning" role="status" hidden><strong id="native-connection-warning-text"></strong><button type="button" data-mobile-target="android-access-panel">PC接続設定</button></div>
         <div class="display-simplify-control"><button id="display-simplify-toggle" type="button" aria-pressed="true">元の表示に戻す</button></div>
         <div id="pair-decision-cards" class="pair-decision-cards">
           <a class="pair-decision-card waiting" href="#eurusd-pivot-panel"><span>EUR/USD</span><strong>判定中</strong><small>予測を同期しています</small></a>
@@ -404,6 +405,7 @@
           <div class="cot-head">
             <span>CFTC COT 大口ポジション</span>
             <strong id="cot-status">週次監視</strong>
+            <button id="cot-refresh" type="button" title="CFTCの週次報告を更新">更新</button>
           </div>
           <div id="cot-analysis" class="cot-analysis"></div>
         </section>
@@ -801,11 +803,11 @@
     <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
     <script src="https://unpkg.com/globe.gl@2.32.0/dist/globe.gl.min.js"></script>
     <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
-    <script src="./mobile-native.js?v=206"></script>
-    <script src="./refresh-utils.js"></script>
+    <script src="./mobile-native.js?v=209"></script>
+    <script src="./refresh-utils.js?v=398"></script>
     <script src="./headline-monitor.js?v=11"></script>
     <script src="./official-live.js?v=2"></script>
-    <script src="./reference-quotes.js?v=2"></script>
+    <script src="./reference-quotes.js?v=3"></script>
     <script src="./headline-translator.js?v=4"></script>
     <script src="./system-update.js?v=1"></script>
     <script src="./speech-market-analysis.js?v=1"></script>
@@ -813,6 +815,6 @@
     <script src="./chat-analysis-journal.js?v=1"></script>
     <script src="./breaking-monitor.js?v=2"></script>
     <script src="./voicevox-playback.js?v=2"></script>
-    <script src="./app.js?v=393"></script>
+    <script src="./app.js?v=398"></script>
   </body>
 </html>
